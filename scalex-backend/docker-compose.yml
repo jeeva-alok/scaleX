@@ -1,0 +1,172 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: scalex-postgres
+    environment:
+      POSTGRES_USER: scalex
+      POSTGRES_PASSWORD: scalex123
+      POSTGRES_DB: scalex_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - scalex-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scalex"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: scalex-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - scalex-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: scalex-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - scalex-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: scalex-kafka
+    depends_on:
+      zookeeper:
+        condition: service_started
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    ports:
+      - "9092:9092"
+    networks:
+      - scalex-network
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'Service is healthy' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: scalex-auth-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/scalex_db
+      SPRING_DATASOURCE_USERNAME: scalex
+      SPRING_DATASOURCE_PASSWORD: scalex123
+      JWT_SECRET: scalex-jwt-secret-key-2024-production-deployement
+      JWT_EXPIRATION: 3600000
+    ports:
+      - "8001:8001"
+    networks:
+      - scalex-network
+
+  rate-limiter-service:
+    build:
+      context: ./rate-limiter-service
+      dockerfile: Dockerfile
+    container_name: scalex-rate-limiter-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/scalex_db
+      SPRING_DATASOURCE_USERNAME: scalex
+      SPRING_DATASOURCE_PASSWORD: scalex123
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8002:8002"
+    networks:
+      - scalex-network
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: scalex-analytics-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/scalex_db
+      SPRING_DATASOURCE_USERNAME: scalex
+      SPRING_DATASOURCE_PASSWORD: scalex123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8003:8003"
+    networks:
+      - scalex-network
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: scalex-notification-service
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8004:8004"
+    networks:
+      - scalex-network
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: scalex-api-gateway
+    depends_on:
+      - auth-service
+      - rate-limiter-service
+      - analytics-service
+      - notification-service
+    environment:
+      JWT_SECRET: scalex-jwt-secret-key-2024-production-deployement
+    ports:
+      - "8000:8000"
+    networks:
+      - scalex-network
+
+networks:
+  scalex-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:

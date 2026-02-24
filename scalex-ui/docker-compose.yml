@@ -1,0 +1,55 @@
+version: '3.8'
+
+services:
+  scalex-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: scalex-ui
+    ports:
+      - "3000:80"
+    environment:
+      - VITE_API_BASE_URL=http://api-backend:8000/api
+    depends_on:
+      - api-backend
+    networks:
+      - scalex-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  api-backend:
+    image: scalex-api:latest
+    container_name: scalex-api
+    ports:
+      - "8000:8000"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=mongodb://mongo:27017/scalex
+      - JWT_SECRET=your-secret-key-here
+    depends_on:
+      - mongo
+    networks:
+      - scalex-network
+
+  mongo:
+    image: mongo:7
+    container_name: scalex-mongo
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=scalex
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - scalex-network
+
+networks:
+  scalex-network:
+    driver: bridge
+
+volumes:
+  mongo-data:

@@ -1,0 +1,41 @@
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+*.pom
+.flattened-pom.xml
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+*.iml
+*.class
+
+# Build
+bin/
+build/
+.gradle
+
+# Environment
+.env
+.env.local
+.env.*.local
+*.log
+
+# Dependencies
+/node_modules
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Services
+/auth-service/target
+/rate-limiter-service/target
+/analytics-service/target
+/notification-service/target
+/api-gateway/target
